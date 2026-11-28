@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MPS Academy - Search</title>
+<link rel="stylesheet" href="css/style.css">
+<style>input{width:100%;padding:12px;font-size:1rem}</style>
+</head><body>
+<p><a href="dashboard.html">← Dashboard</a></p>
+<h1>Search</h1>
+<input id="q" placeholder="Try: inflation, opportunity cost, equilibrium">
+<div id="res"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let lessons = [];
+(async () => {
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) { location.href = "auth.html"; return; }
+  const { data } = await db.from("lessons").select("id,title,body,key_terms,modules(title,courses(title))");
+  lessons = data || [];
+})();
+document.getElementById("q").oninput = e => {
+  const v = e.target.value.trim().toLowerCase(), out = document.getElementById("res");
+  if (v.length < 2) { out.innerHTML = ""; return; }
+  const hits = lessons.map(l => {
+    const term = (l.key_terms || []).find(t => t.toLowerCase().includes(v));
+    const inT = l.title.toLowerCase().includes(v), inB = (l.body || "").toLowerCase().includes(v);
+    return (term || inT || inB) ? { l, term } : null;
+  }).filter(Boolean);
+  out.innerHTML = hits.length ? hits.map(({ l, term }) =>
+    `<a class="card" href="lesson.html?id=${l.id}"><b>${esc(l.title)}</b>
+     <p class="mut" style="margin:4px 0 0">${esc(l.modules.courses.title)} · ${esc(l.modules.title)}</p>
+     ${term ? `<p style="margin:6px 0 0">${esc(term)}</p>` : ""}</a>`).join("")
+    : '<p class="mut">No matches. Try a shorter word.</p>';
+};
+</script></body></html>
