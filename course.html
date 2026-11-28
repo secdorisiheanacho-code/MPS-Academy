@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MPS Academy - Course</title>
+<link rel="stylesheet" href="css/style.css">
+</head><body>
+<p><a href="dashboard.html">← Dashboard</a></p>
+<h1 id="title">Loading...</h1>
+<p class="mut" id="desc"></p>
+<div class="bar"><i id="bar" style="width:0%"></i></div>
+<p class="mut" id="stat"></p>
+<div id="cont"></div>
+<div id="list"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+(async () => {
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) { location.href = "auth.html"; return; }
+  const slug = new URLSearchParams(location.search).get("c");
+  const { data: course } = await db.from("courses").select("id,title,description").eq("slug", slug).single();
+  if (!course) { $("title").textContent = "Course not found"; return; }
+  $("title").textContent = course.title; $("desc").textContent = course.description;
+  const [m, pr, at] = await Promise.all([
+    db.from("modules").select("id,title,phase,position,lessons(id,title,position)").eq("course_id", course.id).order("position"),
+    db.from("lesson_progress").select("lesson_id"),
+    db.from("quiz_attempts").select("lesson_id,score,total")
+  ]);
+  const done = new Set((pr.data || []).map(x => x.lesson_id));
+  const best = {};
+  (at.data || []).forEach(a => { const p = Math.round(a.score / a.total * 100); best[a.lesson_id] = Math.max(best[a.lesson_id] || 0, p); });
+  const mods = m.data || [];
+  if (!mods.length) { $("list").innerHTML = '<div class="card">Lessons for this course are coming soon.</div>'; return; }
+  const all = [];
+  let html = "", lastPhase = "";
+  mods.forEach(mod => {
+    if (mod.phase && mod.phase !== lastPhase) { html += `<h2>${esc(mod.phase)}</h2>`; lastPhase = mod.phase; }
+    const ls = (mod.lessons || []).sort((a, b) => a.position - b.position);
+    ls.forEach(l => all.push(l));
+    html += `<div class="card"><h3 style="margin-top:0">${esc(mod.title)}</h3>` + ls.map(l =>
+      `<a class="ls" href="lesson.html?id=${l.id}"><span>${esc(l.title)}</span>
+       <span class="mut">${done.has(l.id) ? "✓ Done" : ""}${best[l.id] != null ? " · Quiz " + best[l.id] + "%" : ""}</span></a>`).join("") + "</div>";
+  });
+  $("list").innerHTML = html;
+  const n = all.filter(l => done.has(l.id)).length;
+  $("bar").style.width = (all.length ? Math.round(n / all.length * 100) : 0) + "%";
+  $("stat").textContent = n + " of " + all.length + " lessons done";
+  const next = all.find(l => !done.has(l.id));
+  if (next) $("cont").innerHTML = `<button onclick="location.href='lesson.html?id=${next.id}'">${n ? "Continue where you stopped" : "Start course"}</button>`;
+})();
+</script></body></html>
