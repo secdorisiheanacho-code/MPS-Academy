@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MPS Academy - Final assessment</title>
+<link rel="stylesheet" href="css/style.css">
+</head><body>
+<p><a id="back" href="dashboard.html">← Back</a></p>
+<h1 id="title">Loading...</h1>
+<div id="content"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const shuffle = a => a.map(x => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+(async () => {
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) { location.href = "auth.html"; return; }
+  const slug = new URLSearchParams(location.search).get("c");
+  const { data: course } = await db.from("courses").select("id,title").eq("slug", slug).single();
+  if (!course) { $("title").textContent = "Course not found"; return; }
+  $("back").href = "course.html?c=" + slug;
+  $("back").textContent = "← " + course.title;
+  $("title").textContent = course.title + " final assessment";
+  const [lr, pr, qr] = await Promise.all([
+    db.from("lessons").select("id,modules!inner(course_id)").eq("modules.course_id", course.id),
+    db.from("lesson_progress").select("lesson_id"),
+    db.from("questions").select("id,prompt,explanation,answer_options(id,text,is_correct),lessons!inner(modules!inner(course_id))").eq("lessons.modules.course_id", course.id)
+  ]);
+  const ids = (lr.data || []).map(x => x.id);
+  const done = new Set((pr.data || []).map(x => x.lesson_id));
+  const left = ids.filter(i => !done.has(i)).length;
+  if (!ids.length) { $("content").innerHTML = '<div class="card">This course has no lessons yet.</div>'; return; }
+  if (left) { $("content").innerHTML = `<div class="card"><b>Finish all lessons first.</b><p class="mut">You have ${left} lesson${left > 1 ? "s" : ""} left.</p><button onclick="location.href='course.html?c=${slug}'">Back to lessons</button></div>`; return; }
+  const qs = shuffle(qr.data || []);
+  $("content").innerHTML = `<p class="mut">${qs.length} questions. You need 70% to pass.</p>` +
+    qs.map((q, i) => `<div class="card"><b>${i + 1}. ${esc(q.prompt)}</b>
+      ${shuffle(q.answer_options).map(o => `<label class="op"><input type="radio" name="q${i}" value="${o.id}"> ${esc(o.text)}</label>`).join("")}
+      <div id="fb${i}"></div></div>`).join("") +
+    '<button id="check">Submit assessment</button><div id="result" class="card" style="display:none"></div>';
+  $("check").onclick = async () => {
+    let right = 0;
+    qs.forEach((q, i) => {
+      const sel = document.querySelector(`input[name=q${i}]:checked`);
+      const good = q.answer_options.find(o => o.is_correct);
+      const ok = sel && sel.value === good.id;
+      if (ok) right++;
+      $("fb" + i).innerHTML = `<p class="fb ${ok ? "ok" : "no"}">${ok ? "Correct. " : "Not quite. The answer is: " + esc(good.text) + ". "}${esc(q.explanation)}</p>`;
+    });
+    const pct = Math.round(right / qs.length * 100);
+    const r = $("result"); r.style.display = "block";
+    if (pct >= 70) {
+      await db.from("certificates").upsert({
+        user_id: session.user.id, course_id: course.id, score: pct,
+        code: "MPS-" + Date.now().toString(36).toUpperCase() + Math.floor(100 + Math.random() * 900)
+      }, { onConflict: "user_id,course_id", ignoreDuplicates: true });
+      r.innerHTML = `<b>You scored ${pct}%. You passed!</b><p><button onclick="location.href='certificate.html?c=${slug}'">View your certificate</button></p>`;
+    } else {
+      r.innerHTML = `<b>You scored ${pct}%.</b><p class="mut">You need 70% to pass. Review the explanations above and try again.</p><button onclick="location.reload()">Try again</button>`;
+    }
+    r.scrollIntoView({ behavior: "smooth" });
+  };
+})();
+</script></body></html>
