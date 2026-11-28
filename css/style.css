@@ -1,1 +1,21 @@
-body{font-family:system-ui,sans-serif;max-width:720px;margin:0 auto;padding:16px;line-height:1.6}
+:root{--bg:#f6f5f1;--card:#fff;--ink:#14282b;--mut:#5d6d70;--pri:#0e4f55;--pt:#fff;--acc:#d98e04;--ok:#1b7a4b;--bad:#b3362b;--ln:#dfe3df}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1819;--card:#16272a;--ink:#e8eeee;--mut:#9bb0b2;--pri:#5cc0c8;--pt:#0e1819;--acc:#f0b44a;--ok:#4cc98a;--bad:#ef7b70;--ln:#27393c}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:760px;padding:16px;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+h1,h2,h3{line-height:1.25}h1{font-size:1.7rem;margin:.3em 0}
+a{color:var(--pri)}
+button{background:var(--pri);color:var(--pt);border:0;border-radius:8px;padding:11px 16px;font:600 1rem system-ui,sans-serif;cursor:pointer}
+button.ghost{background:transparent;color:var(--pri);border:1px solid var(--pri)}
+input{border:1px solid var(--ln);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
+.card{display:block;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:16px;margin:12px 0;color:var(--ink);text-decoration:none}
+.bar{height:8px;background:var(--ln);border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--pri)}
+.mut{color:var(--mut);font-size:.92rem}
+.chip{display:inline-block;background:var(--card);border:1px solid var(--ln);border-radius:20px;padding:3px 11px;font-size:.85rem;margin:0 6px 6px 0}
+.ex{border-left:4px solid var(--acc);background:var(--card);padding:12px 16px;border-radius:0 8px 8px 0}
+.op{display:block;padding:10px 12px;border:1px solid var(--ln);border-radius:8px;margin:6px 0;background:var(--card);cursor:pointer}
+.fb{padding:8px 12px;border-radius:8px;margin:6px 0;font-size:.95rem}
+.ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.no{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.ls{display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid var(--ln);text-decoration:none;color:var(--ink)}
