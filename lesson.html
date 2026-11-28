@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MPS Academy - Lesson</title>
+<link rel="stylesheet" href="css/style.css">
+</head><body>
+<p><a id="back" href="dashboard.html">← Back</a></p>
+<p class="mut" id="mod"></p>
+<h1 id="title">Loading...</h1>
+<div id="content"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const shuffle = a => a.map(x => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+const lid = new URLSearchParams(location.search).get("id");
+(async () => {
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) { location.href = "auth.html"; return; }
+  const { data: l } = await db.from("lessons")
+    .select("*, modules(course_id,title,courses(slug,title))").eq("id", lid).single();
+  if (!l) { $("title").textContent = "Lesson not found"; return; }
+  const slug = l.modules.courses.slug;
+  $("back").href = "course.html?c=" + slug;
+  $("back").textContent = "← " + l.modules.courses.title;
+  $("mod").textContent = l.modules.title;
+  $("title").textContent = l.title;
+  const [all, qr, pr] = await Promise.all([
+    db.from("lessons").select("id,position,modules!inner(position,course_id)").eq("modules.course_id", l.modules.course_id),
+    db.from("questions").select("id,prompt,explanation,position,answer_options(id,text,is_correct)").eq("lesson_id", lid).order("position"),
+    db.from("lesson_progress").select("lesson_id").eq("lesson_id", lid)
+  ]);
+  const order = (all.data || []).sort((a, b) => a.modules.position - b.modules.position || a.position - b.position);
+  const next = order[order.findIndex(x => x.id === lid) + 1];
+  const qs = qr.data || [];
+  let isDone = (pr.data || []).length > 0;
+  $("content").innerHTML = `
+    <div class="card"><h3 style="margin-top:0">Learning objectives</h3><p style="margin:0">${esc(l.objectives)}</p></div>
+    <h3>Explanation</h3><p>${esc(l.body)}</p>
+    <h3>Key terms</h3><p>${(l.key_terms || []).map(t => `<span class="chip">${esc(t)}</span>`).join("")}</p>
+    <h3>Example</h3><div class="ex">${esc(l.example)}</div>
+    <h3>Quick quiz</h3>
+    ${qs.map((q, i) => `<div class="card"><b>${i + 1}. ${esc(q.prompt)}</b>
+      ${shuffle(q.answer_options).map(o => `<label class="op"><input type="radio" name="q${i}" value="${o.id}"> ${esc(o.text)}</label>`).join("")}
+      <div id="fb${i}"></div></div>`).join("")}
+    <button id="check">Check answers</button>
+    <div id="score" class="card" style="display:none"></div>
+    <div class="row" style="margin-top:20px">
+      <button id="done" class="ghost">${isDone ? "✓ Completed" : "Mark lesson as complete"}</button>
+      <button id="next">${next ? "Next lesson →" : "Back to course"}</button>
+    </div>`;
+  $("check").onclick = async () => {
+    let right = 0;
+    qs.forEach((q, i) => {
+      const sel = document.querySelector(`input[name=q${i}]:checked`);
+      const good = q.answer_options.find(o => o.is_correct);
+      const ok = sel && sel.value === good.id;
+      if (ok) right++;
+      $("fb" + i).innerHTML = `<p class="fb ${ok ? "ok" : "no"}">${ok ? "Correct. " : "Not quite. The answer is: " + esc(good.text) + ". "}${esc(q.explanation)}</p>`;
+    });
+    const pct = Math.round(right / qs.length * 100);
+    $("score").style.display = "block";
+    $("score").innerHTML = `<b>You scored ${right} out of ${qs.length} (${pct}%).</b>`;
+    await db.from("quiz_attempts").insert({ user_id: session.user.id, lesson_id: lid, score: right, total: qs.length });
+  };
+  $("done").onclick = async () => {
+    const { error } = await db.from("lesson_progress").upsert({ user_id: session.user.id, lesson_id: lid }, { onConflict: "user_id,lesson_id", ignoreDuplicates: true });
+    if (!error) $("done").textContent = "✓ Completed";
+  };
+  $("next").onclick = () => location.href = next ? "lesson.html?id=" + next.id : "course.html?c=" + slug;
+})();
+</script></body></html>
