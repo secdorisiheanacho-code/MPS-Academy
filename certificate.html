@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MPS Academy - Certificate</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+.cert{border:6px double var(--acc);background:var(--card);text-align:center;padding:32px 16px;border-radius:6px;margin:16px 0}
+.cert h2{font-size:1.5rem;margin:.3em 0}
+@media print{.np{display:none}body{background:#fff;color:#000}.cert{background:#fff}}
+</style>
+</head><body>
+<p class="np"><a id="back" href="dashboard.html">← Back</a></p>
+<div id="content">Loading...</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+(async () => {
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) { location.href = "auth.html"; return; }
+  const slug = new URLSearchParams(location.search).get("c");
+  const { data: course } = await db.from("courses").select("id,title").eq("slug", slug).single();
+  const el = document.getElementById("content");
+  if (!course) { el.textContent = "Course not found."; return; }
+  document.getElementById("back").href = "course.html?c=" + slug;
+  const [c, p] = await Promise.all([
+    db.from("certificates").select("code,issued_at").eq("course_id", course.id).maybeSingle(),
+    db.from("profiles").select("name").single()
+  ]);
+  if (!c.data) { el.innerHTML = '<div class="card">No certificate yet. Pass the final assessment to earn it.</div>'; return; }
+  const date = new Date(c.data.issued_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  el.innerHTML = `<div class="cert">
+    <p class="mut">MPS Academy</p><h1>Certificate of Completion</h1>
+    <p>This certifies that</p><h2>${esc(p.data?.name || "Learner")}</h2>
+    <p>has completed the course and passed the final assessment in</p><h2>${esc(course.title)}</h2>
+    <p class="mut">Completed ${date}<br>Certificate ID: ${esc(c.data.code)}</p></div>
+    <p class="np"><button onclick="print()">Print or save as PDF</button></p>`;
+})();
+</script></body></html>
